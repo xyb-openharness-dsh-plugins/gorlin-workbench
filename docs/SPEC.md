@@ -142,7 +142,7 @@ DEMO_DATA.profiles[A|B]
 | 项 | 值 |
 |---|---|
 | 原型文件 | `prototypes/v0.1/index.html`（sha256[:24] `d5e3ea506f66fe99beaab0ff`，81,015 B / 1,325 行） |
-| 数据文件 | `demo-data.js`（`5c8a2be4e4edbb774a1a91e0`，30,783 B）· `primer-data.js`（`08dd193164fde0874a515302`，21,994 B） |
+| 数据文件 | `demo-data.js`（`5c8a2be4e4edbb774a1a91e0`，30,783 B）· `primer-data.js`（`5d6e5312d0924519f8768c61`，22,329 B） |
 | 版本 | **v0.1.0**（顶栏 chip 可见；`package.json` 0.1.0 与 `demo-data.js` `meta.version` 同源） |
 | 令牌 | `--brand #A4443C` / `--accent #3A5A78` / `--bg #FAF7F0` / `--ink #333A40`，三套主题共用一套语义名 |
 | 大字 / 减少动效 | 见 §6；`html[data-motion="off"]` 与媒体查询双写 |

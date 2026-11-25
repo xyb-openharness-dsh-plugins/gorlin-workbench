@@ -11,7 +11,7 @@
 | 版本 | **v0.1.0**（顶栏 `.ver-chip` 首屏可见；来源 `package.json` 0.1.0 与 `demo-data.js` `meta.version` 同源） |
 | `index.html` | SHA-256 前 24 位 **`d5e3ea506f66fe99beaab0ff`** · 81,015 B · 1,325 行 |
 | `demo-data.js` | SHA-256 前 24 位 **`5c8a2be4e4edbb774a1a91e0`** · 30,783 B · 386 行 |
-| `primer-data.js` | SHA-256 前 24 位 **`08dd193164fde0874a515302`** · 21,994 B · 268 行 |
+| `primer-data.js` | SHA-256 前 24 位 **`5d6e5312d0924519f8768c61`** · 22,329 B · 268 行 |
 | 断言脚本（内置，未改动） | `scripts/probe-cdp-universal.mjs` SHA-256 前 24 位 `40daa88c89a6ac7cd2081f83` |
 | 链接闸门（内置，未改动） | `scripts/check-primer-links.mjs` SHA-256 前 24 位 `158fdd7459cdb83e91a05674` |
 | 补充核验脚本 | 临时目录 `gorlin-verify.mjs`（**不在仓库内**，一次性使用；输出原文见 `docs/MILESTONE-EVIDENCE.md` §3.2） |

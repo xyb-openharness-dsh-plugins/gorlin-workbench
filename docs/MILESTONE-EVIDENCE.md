@@ -11,7 +11,7 @@
 |---|---|
 | 包名 / 版本 | `@xyb-community/gorlin-workbench` / `0.1.0`（`package.json`；`demo-data.js` `meta.version` 同源） |
 | 原型 | `prototypes/v0.1/index.html` · sha256[:24] **`d5e3ea506f66fe99beaab0ff`** · 81,015 B · 1,325 行 |
-| 数据 | `demo-data.js` **`5c8a2be4e4edbb774a1a91e0`** · 30,783 B ｜ `primer-data.js` **`08dd193164fde0874a515302`** · 21,994 B |
+| 数据 | `demo-data.js` **`5c8a2be4e4edbb774a1a91e0`** · 30,783 B ｜ `primer-data.js` **`5d6e5312d0924519f8768c61`** · 22,341 B |
 | 未打包 / 未安装 | 本轮只做原型；tgz、profile 安装、Desktop 加载**均未执行** |
 
 ## 1. 交付物清单（13 件）
