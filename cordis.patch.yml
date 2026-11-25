@@ -1,0 +1,3 @@
+- insert:
+    - id: gorlin-workbench-main
+      name: "@xyb-community/gorlin-workbench"

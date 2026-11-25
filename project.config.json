@@ -1,0 +1,17 @@
+{
+  "repository": "https://github.com/xyb-openharness-dsh-plugins/gorlin-workbench",
+  "title": "高林综合征（Gorlin 综合征）患者与家属工作台",
+  "businessWidth": 0.65,
+  "targetUsers": "患者本人与家属",
+  "coreFlow": [
+    "看板看下次皮肤自查与影像随访",
+    "记录一次皮损/牙科/影像",
+    "就诊前生成整理页"
+  ],
+  "layoutMode": "business-first",
+  "packageName": "@xyb-community/gorlin-workbench",
+  "scenario": "记录新发皮损与照片对比、颌骨囊肿与牙科处置、影像随访节点，就诊前一页整理",
+  "slug": "gorlin-workbench",
+  "completion": "就诊时能说清皮损变化、既往处置与随访节点",
+  "description": "高林综合征（痣样基底细胞癌综合征）患者与家属的本机优先工作台：皮肤基底细胞癌自查与照片对比、颌骨囊肿与牙科随访、骨骼与家族筛查、影像随访与就诊准备"
+}
