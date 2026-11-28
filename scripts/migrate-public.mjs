@@ -17,61 +17,64 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-const SRC = join(ROOT, 'prototypes/v0.2');
+const SRC = join(ROOT, 'prototypes/v0.1');
 const OUT = join(ROOT, 'public');
 const CHECK = process.argv.includes('--check');
-const FILES = ['index.html', 'app.js', 'style.css', 'demo-data.js', 'primer-data.js', 'primer.js', 'primer.css', 'trial-match.js'];
+const FILES = ['index.html', 'app.js', 'style.css', 'demo-data.js', 'primer-data.js', 'primer.js', 'primer.css', 'page-view.js', 'page-view.css', 'trial-match.js'];
 
-const TITLE_OLD = '<title>小愈宝 HealPal · 天疱疮工作台（交互原型 v0.2）</title>';
-const TITLE_NEW = '<title>小愈宝 HealPal · 天疱疮工作台</title>\n<meta name="robots" content="noindex,nofollow">';
-const BAR_OLD = '    <span>交互原型 v0.2 · 全部为模拟资料 · 合成示例</span>\n    <span>仅本页演示 · 未接入 DSH/AI</span>';
-const BAR_NEW = '    <span>开发版 · 本机数据 · 不上传 · AI 面板由宿主提供 · 业务数据仍为演示内容直到导入真实资料</span>\n    <span>版本 <b>__VERSION_DISPLAY__</b></span>';
-const CHIP_OLD = '<span class="ver-chip" id="ver-chip">v0.2.0</span>';
+const TITLE_OLD = '<title>小高林宝 GorlinPal · 高林综合征工作台（交互原型 v0.1）</title>';
+const TITLE_NEW = '<title>小高林宝 GorlinPal · 高林综合征工作台</title>\n  <meta name="robots" content="noindex,nofollow">';
+const BAR_OLD = '    <span>交互原型 v0.1 · 全部为模拟资料 · 虚构合成示例（0 患者访谈 · 0 临床审核）</span>\n    <span>仅本页演示 · 未接入 DSH/AI</span>';
+const BAR_NEW = '    <span>开发版 · 本机 SQLite 持久化 · 虚构合成示例直到导入真实资料（0 患者访谈 · 0 临床审核）</span>\n    <span>版本 <b>__VERSION_DISPLAY__</b></span>';
+const CHIP_OLD = '<span class="ver-chip" id="ver-chip">v0.1.0</span>';
 const CHIP_NEW = '<span class="ver-chip" id="ver-chip">__VERSION_DISPLAY__</span>';
-const FOOT_OLD = '<b id="app-version">v0.2.0</b><em id="app-build">2026-11-10</em>';
+const FOOT_OLD = '<b id="app-version">v0.1.0</b><em id="app-build">2026-11-28</em>';
 const FOOT_NEW = '<b id="app-version">__VERSION_DISPLAY__</b><em id="app-build">__BUILD_DATE__</em>';
-const APPINFO_OLD = "var APP_INFO = { version: 'v0.2.0', build: '2026-11-10' }";
+const APPINFO_OLD = "var APP_INFO = { version: 'v0.1.0', build: '2026-11-28' }";
 const APPINFO_NEW = "var APP_INFO = { version: '__VERSION_DISPLAY__', build: '__BUILD_DATE__' }";
 
 const BOOT_BLOCK = `
 
-/* ── 开发版数据源（scripts/migrate-public.mjs 注入点；原型无此块）──
-   宿主形态优先 bootstrap（读模型还原 demo 形状，parity 由测试断言）；
-   file:// 与拉取失败回退演示数据：不裸 throw、不白屏。 */
+/* ── 开发版/宿主态数据源（scripts/migrate-public.mjs 注入点；原型无此块）── */
 ;(function () {
-  var apiBase = "__API_BASE__"; /* 令牌会被宿主注入成字符串字面量；禁止把令牌挂在 window 对象上（注入后会语法错误） */
-  if (location.protocol === 'file:') return; /* 独立双击打开：走演示态，未接通后端，页面已明说 */
-  /* 部署态：AI 对话由宿主原生面板承载（agent-draft 契约）——页面内「AI 对话（演示）」坞整体退场 */
+  var apiBase = "__API_BASE__"
+  if (location.protocol === 'file:') return
   if (window.parent !== window) {
-    for (var dieId of ['agent-pane', 'agent-splitter', 'agent-toggle']) {
-      var dead = document.getElementById(dieId)
+    var dieIds = ['agent-pane', 'agent-splitter', 'agent-toggle']
+    for (var i = 0; i < dieIds.length; i++) {
+      var dead = document.getElementById(dieIds[i])
       if (dead && dead.parentNode) dead.parentNode.removeChild(dead)
     }
   }
+  window.GORLIN_API_BASE = apiBase
   fetch(apiBase + '/api/bootstrap').then(function (r) {
     if (!r.ok) throw new Error('HTTP ' + r.status)
     return r.json()
   }).then(function (b) {
     if (!b || !Array.isArray(b.profiles) || !b.profiles.length || b.TODAY == null) throw new Error('bootstrap 形状不符')
+    window.GORLIN_LIVE_API = true
     window.DEMO_DATA.TODAY = b.TODAY
     window.DEMO_DATA.profiles = b.profiles
-    var app = window.__PERI_APP__
+    if (Array.isArray(b.METRIC_DEFS) && b.METRIC_DEFS.length) window.DEMO_DATA.METRIC_DEFS = b.METRIC_DEFS
+    if (Array.isArray(b.METRIC_GROUPS) && b.METRIC_GROUPS.length) window.DEMO_DATA.METRIC_GROUPS = b.METRIC_GROUPS
+    var app = window.GORLIN_APP
     if (app && app.render) {
       app.state.profileId = b.profiles[0].id
-      app.state.page = 'dash'
-      app.state.sub = {}
-      app.state.range = 'all'
-      app.state.picked = { CRP: true, ESR: true, WBC: false, cTnI: false, 'NT-proBNP': false, ALT: false, Cr: false, '体温': false }
-      app.state.showEpisodes = true
-      app.state.flipped = {}
       app.render()
     }
-    window.__PERI_API_BASE__ = apiBase
-    console.info('[workbench] 已切换到本机数据库数据（' + b.profiles.length + ' 个档案）')
   }).catch(function (e) {
-    console.warn('[workbench] bootstrap 不可用，继续使用演示数据：', String(e && e.message || e))
-  });
-})();`
+    console.warn('[gorlinpal] bootstrap 不可用，继续使用演示数据：', String((e && e.message) || e))
+  })
+  fetch(apiBase + '/api/trials').then(function (r) {
+    return r.ok ? r.json() : null
+  }).then(function (t) {
+    if (t && Array.isArray(t.records) && t.records.length && window.GORLIN_APP) {
+      window.GORLIN_APP.state.trialRecords = t.records
+      if (t.total) window.GORLIN_APP.state.trialSnapshotTotal = t.total
+      if (window.GORLIN_APP.state.page === 'trials') window.GORLIN_APP.render()
+    }
+  }).catch(function () {})
+})()`;
 
 /* ============ 注入纪律（L162） ============
  * 两条都踩过真机：①「替换没命中」= 静默 no-op，页面还用旧文案；

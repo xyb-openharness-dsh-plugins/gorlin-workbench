@@ -1,0 +1,11 @@
+{
+  "name": "gorlin-workbench",
+  "packageName": "@xyb-community/gorlin-workbench",
+  "version": "0.1.0",
+  "displayName": "小高林宝 GorlinPal · 高林综合征工作台",
+  "pluginId": "gorlin-workbench-main",
+  "apiPrefix": "gorlin",
+  "entry": "./dsh/index.js",
+  "client": "./lib/client.js",
+  "issue": 145
+}

@@ -1,386 +1,332 @@
-/* GorlinPal · 高林综合征（痣样基底细胞癌综合征）患者与家属工作台 · 原型 v0.1
- * 演示数据（window.DEMO_DATA）—— 两套虚构档案 A / B。
- * ------------------------------------------------------------------
- * 【虚构声明】本文件里所有人名、日期、数值、照片占位、报告原文摘录全部为虚构演示数据，
- * 不含任何真实病历；界面页脚常驻同一句声明。
- *
- * 数据分层（docs/14-HTML-AND-DATA-CONTRACT.md）：
- *   ① 事实层 = 每条记录带 id / date / source，只抄写不判断；
- *   ② 读模型 = metrics 的 series 由事实层派生，界面只读派生值，不回写。
- * 本文件里**没有任何** severity / riskLevel / diagnosis / judgment 字段：
- * 本病种最容易踩的线是"给皮损判良恶性"和"给整体打一个负荷分"，数据结构层面就不给位置。
- *
- * 三处硬约束（docs/DIFF-MATRIX.md D1–D4）：
- *   D1 同一部位前后照片并置 + 只记录拍摄日期与你自己的原话描述，不判断皮损性质与处置；
- *   D2 颌骨囊肿的「影像发现 / 处置方式 / 复发记录」三条轨道分开存，不合成一条时间线；
- *   D3 家族成员只记「是否已评估」，不存任何遗传概率；
- *   D4 BCC 只按「新发 / 已处理 / 待处理」三态分开计数，不合成"负荷评分"。
- * ------------------------------------------------------------------
+/* GorlinPal · 高林综合征（NBCCS）患者与家属工作台 · 合成演示数据（window.DEMO_DATA）
+ * 严格对齐 docs/g1-medical-spec.md & docs/DIFF-MATRIX.md（D1–D4 零自动临床裁定）：
+ *   - 8 项核心指标（6 连续 curve + 2 离散 dots：bcc_active_count、hh_ae_ctcae）
+ *   - 4 条治疗与监测泳道（photoprotection_vitd、derm_local_therapy、hh_inhibitor、okc_neuro_mri）
+ *   - 双合成档案：gorlin-a（34 岁 PTCH1 靶向缩瘤与防晒监测期）与 gorlin-b（11 岁 SUFU 无辐射 MRI 严密随访期）
  */
-window.DEMO_DATA = {
-  meta: {
-    brand: '小痣宝 GorlinPal',  // leftover-allow：任务书指定的品牌占位名，本仓病种为高林综合征，非底本残留
-    brandNote: '品牌占位名',
-    version: '0.1.0',
-    updated: '2026-11-25',
-    disease: '高林综合征',
-    diseaseEn: 'Gorlin syndrome（nevoid basal cell carcinoma syndrome, NBCCS；OMIM #109400）',
-    disclaimer: '本原型全部档案、日期、数值、照片占位与报告原文摘录均为虚构演示数据，不含任何真实病历。',
-    storageNote: '记录只存本机；原型不联网、不上传。'
-  },
+;(function (global) {
+  'use strict'
 
-  /* 指标目录：指标卡与一图秀共用这一份（docs/24-METRIC-TREND-TAB-DESIGN.md「同一目录供两页共用」） */
-  metricGroups: [
-    { id: 'skin', label: '皮肤（BCC 三态分开记）', metrics: ['bcc_new', 'bcc_treated', 'bcc_pending', 'skin_sites'] },
-    { id: 'jaw', label: '颌骨与牙科（三条轨道）', metrics: ['okc_lesions', 'dental_proc', 'okc_recur'] },
-    { id: 'imaging', label: '影像与随访节点', metrics: ['imaging_done'] },
-    { id: 'family', label: '家族筛查', metrics: ['fam_assessed'] }
-  ],
+  var TODAY = '2026-11-28'
 
-  metrics: [
-    { code: 'bcc_new', group: 'skin', label: '本次自查新记录处数', short: '新发', unit: '处', cat: 'count', changeMode: 'abs',
-      def: '这一次自查里你自己新记下来的皮损处数。本台不判断它是什么，也不判断要不要处理。', source: '皮肤自查记录（虚构）' },
-    { code: 'bcc_treated', group: 'skin', label: '本次记录为「已处理」处数', short: '已处理', unit: '处', cat: 'count', changeMode: 'abs',
-      def: '按处置记录的日期归类：这一次记录到"已经做过处置"的处数。处置方式照抄处置单原话。', source: '处置记录（虚构）' },
-    { code: 'bcc_pending', group: 'skin', label: '当前「待处理」处数', short: '待处理', unit: '处', cat: 'count', changeMode: 'abs',
-      def: '你自己标记为"还没处理"的处数。它不是"该切"的判断，只是你记的待办状态。', source: '皮肤自查记录（虚构）' },
-    { code: 'skin_sites', group: 'skin', label: '已建档部位数', short: '部位', unit: '个', cat: 'count', changeMode: 'abs',
-      def: '你为它单独建了照片档案的身体部位个数。', source: '照片档案（虚构）' },
-    { code: 'okc_lesions', group: 'jaw', label: '影像报告记录的颌骨病变处数', short: '影像所见', unit: '处', cat: 'count', changeMode: 'abs',
-      def: '这是把影像报告原文里的处数抄下来，不是本台的读数。', source: '颌面影像报告摘录（虚构）' },
-    { code: 'dental_proc', group: 'jaw', label: '牙科/颌面处置次数', short: '处置', unit: '次', cat: 'count', changeMode: 'abs',
-      def: '有处置记录的次数。术式名称照抄处置记录原话。', source: '处置记录（虚构）' },
-    { code: 'okc_recur', group: 'jaw', label: '影像报告写到的复发/新增处数', short: '复发记录', unit: '处', cat: 'count', changeMode: 'abs',
-      def: '影像报告里写到"再次出现/较前新增"的处数，只抄原文，不做判断。', source: '颌面影像报告摘录（虚构）' },
-    { code: 'imaging_done', group: 'imaging', label: '这一轮完成的随访项数', short: '随访项', unit: '项', cat: 'count', changeMode: 'abs',
-      def: '这一轮随访里，记录到"已经做了"的检查项数（含皮肤科、牙科、心脏、眼科等）。', source: '随访节点记录（虚构）' },
-    { code: 'fam_assessed', group: 'family', label: '已评估的一级亲属数', short: '已评估', unit: '人', cat: 'count', changeMode: 'abs',
-      def: '只统计"是否已评估"这一列填了已评估的人数；不计算任何遗传概率。', source: '家族筛查矩阵（虚构）' }
-  ],
+  var METRIC_GROUPS = [
+    { key: 'lesion_core', title: '1. 皮肤与颌骨靶病灶直径（BCC / OKC）' },
+    { key: 'safety_biochem', title: '2. 防晒维生素D与靶向安全生化（25(OH)D / CK / ALT / Hb）' },
+    { key: 'discrete_nodes', title: '3. 离散临床与不良反应节点（在管 BCC 处数 / CTCAE 分级）' },
+  ]
 
-  profiles: {
-    /* ================= 档案 A · 青少年刚确诊，记录少 ================= */
-    A: {
-      id: 'A',
-      label: '档案 A · 刚确诊（记录少）',
-      name: '小舟（化名）',
-      ageText: '14 岁',
-      diagnosedAt: '2026-08-20',
-      diagnosedWhere: '演示医院 口腔颌面外科 + 皮肤科（虚构）',
-      geneRaw: 'PTCH1（报告原文摘录；报告编号已隐去）',
-      stage: '刚建立档案 · 正在补第一次基线检查',
-      nextEvent: { date: '2026-12-05', what: '皮肤科全身检查（6 个月节点）', place: '演示医院 皮肤科' },
-
-      skin: {
-        sites: [
-          { id: 'nasal-right', label: '鼻翼右侧', region: '面部',
-            photos: [
-              { date: '2026-09-02', tone: 1, note: '这一小块和刚发现时差不多，摸起来有点凸。', source: '手机自拍（虚构）' },
-              { date: '2026-11-08', tone: 2, note: '比 9 月看着大了一点，我用尺子比了一下大概 4 毫米。', source: '手机自拍（虚构）' }
-            ] },
-          { id: 'forehead', label: '额部发际线内', region: '面部',
-            photos: [ { date: '2026-09-02', tone: 3, note: '原来没注意，梳头时摸到一个小点。', source: '手机自拍（虚构）' } ] },
-          { id: 'forearm-left', label: '左前臂外侧', region: '四肢',
-            photos: [ { date: '2026-10-15', tone: 1, note: '晒过太阳之后有点红，不确定是不是新长的。', source: '手机自拍（虚构）' } ] }
-        ],
-        records: [
-          { id: 'A-s1', date: '2026-09-02', siteId: 'nasal-right', state: 'new', sizeText: '约 3 毫米（自述）',
-            note: '和刚发现时差不多，摸起来有点凸。', source: '皮肤自查记录（虚构）' },
-          { id: 'A-s2', date: '2026-09-02', siteId: 'forehead', state: 'new', sizeText: '很小，未量（自述）',
-            note: '梳头时摸到一个小点。', source: '皮肤自查记录（虚构）' },
-          { id: 'A-s3', date: '2026-10-15', siteId: 'forearm-left', state: 'pending', sizeText: '约 2 毫米（自述）',
-            note: '晒过太阳之后有点红，不确定是不是新长的。', source: '皮肤自查记录（虚构）' },
-          { id: 'A-s4', date: '2026-11-08', siteId: 'nasal-right', state: 'new', sizeText: '约 4 毫米（自述）',
-            note: '比 9 月看着大了一点。', source: '皮肤自查记录（虚构）' }
-        ]
-      },
-
-      jaw: {
-        imaging: [
-          { id: 'A-j1', date: '2026-08-22', modality: '口腔全景片',
-            findingRaw: '（演示原文）右下颌骨见边界清楚的透射影，约 18 mm，邻近牙根轻度移位。',
-            place: '演示医院 口腔颌面外科', source: '影像报告摘录（虚构）' }
-        ],
-        procedures: [
-          { id: 'A-j2', date: '2026-09-18', kind: '开窗减压（照抄处置单原文）',
-            place: '演示医院 口腔颌面外科', noteRaw: '（演示原文）本次行开窗减压，术后 3 个月复查影像。',
-            source: '处置记录（虚构）' }
-        ],
-        recurrences: []
-      },
-
-      imaging: [
-        { id: 'skin-exam', label: '皮肤科全身检查', lastDate: '2026-11-08', nextDue: '2027-05-08',
-          interval: '10 岁前每年 1 次；首次记录到 BCC 后按医生安排加密（指南原文口径）',
-          place: '演示医院 皮肤科', findingRaw: '（演示原文）面部见数处色素性小斑丘疹，建议照片随访。',
-          status: 'done' },
-        { id: 'dental', label: '牙科检查 + 口腔全景片 / 颌面 MRI', lastDate: '2026-08-22', nextDue: '2027-08-22',
-          interval: '从 8 岁起；无异常每 2 年 1 次，发现病变后每年 1 次（指南原文口径）',
-          place: '演示医院 口腔颌面外科', findingRaw: '（演示原文）右下颌骨透射影，见「颌骨与牙科」轨道。',
-          status: 'done' },
-        { id: 'echo', label: '心脏超声（基线）', lastDate: '2026-08-25', nextDue: '',
-          interval: '诊断时做基线；有指征时复查（指南原文口径）',
-          place: '演示医院 超声科', findingRaw: '（演示原文）心脏结构未见明显异常。',
-          status: 'done' },
-        { id: 'eye', label: '眼科检查（含眼压）', lastDate: '', nextDue: '',
-          interval: '从 8 岁起做基线，有指征时复查（指南原文口径）',
-          place: '', findingRaw: '', status: 'todo' },
-        { id: 'brain-mri', label: '头颅 MRI（髓母细胞瘤筛查）', lastDate: '', nextDue: '',
-          interval: '未安排：是否做、多久做一次由神经科/主诊医生按基因型与体征决定',
-          place: '', findingRaw: '', status: 'todo' },
-        { id: 'spine', label: '脊柱 / 肋骨影像', lastDate: '', nextDue: '',
-          interval: '按骨科安排；本台只记录做没做',
-          place: '', findingRaw: '', status: 'todo' }
-      ],
-
-      family: [
-        { id: 'A-f1', relation: '父亲', assessed: '未评估', date: '', place: '', noteRaw: '尚未安排（演示）。' },
-        { id: 'A-f2', relation: '母亲', assessed: '未评估', date: '', place: '', noteRaw: '尚未安排（演示）。' },
-        { id: 'A-f3', relation: '妹妹（12 岁）', assessed: '未评估', date: '', place: '', noteRaw: '医生说等她再大一点再谈（演示原话）。' }
-      ],
-
-      visitPrep: {
-        bring: ['既往病理报告（演示）', '颌面影像报告与原始光盘', '最近 3 次的皮损照片（手机相册按部位分好）'],
-        questions: ['我这次新记的那处，什么时候需要再来看看？', '牙科那颗囊肿（演示）下次什么时候复查？'],
-        lastVisit: { date: '2026-09-18', summaryRaw: '（演示原文）本次行颌骨病变开窗减压，术后 3 个月复查影像。' }
-      },
-
-      metrics: {
-        bcc_new: [
-          { date: '2026-09-02', value: 2, source: '皮肤自查记录（虚构）' },
-          { date: '2026-10-15', value: 1, source: '皮肤自查记录（虚构）' },
-          { date: '2026-11-08', value: 1, source: '皮肤自查记录（虚构）' }
-        ],
-        bcc_treated: [{ date: '2026-11-08', value: 0, source: '处置记录（虚构）' }],
-        bcc_pending: [
-          { date: '2026-09-02', value: 2, source: '皮肤自查记录（虚构）' },
-          { date: '2026-10-15', value: 3, source: '皮肤自查记录（虚构）' },
-          { date: '2026-11-08', value: 4, source: '皮肤自查记录（虚构）' }
-        ],
-        skin_sites: [
-          { date: '2026-09-02', value: 2, source: '照片档案（虚构）' },
-          { date: '2026-10-15', value: 3, source: '照片档案（虚构）' }
-        ],
-        okc_lesions: [{ date: '2026-08-22', value: 1, source: '颌面影像报告摘录（虚构）' }],
-        dental_proc: [{ date: '2026-09-18', value: 1, source: '处置记录（虚构）' }],
-        okc_recur: [{ date: '2026-08-22', value: 0, source: '颌面影像报告摘录（虚构）' }],
-        imaging_done: [
-          { date: '2026-08-25', value: 2, source: '随访节点记录（虚构）' },
-          { date: '2026-11-08', value: 3, source: '随访节点记录（虚构）' }
-        ],
-        fam_assessed: [{ date: '2026-11-08', value: 0, source: '家族筛查矩阵（虚构）' }]
-      }
+  var METRIC_DEFS = [
+    {
+      key: 'max_bcc_diam', title: '最大 BCC 病灶直径', shortTitle: '最大BCC径', category: 'lesion_core', unit: 'mm', decimals: 1,
+      chartMode: 'curve', changeMode: 'abs', color: '#1f6a52', ctcaeTerm: null,
+      note: '在管/靶病灶基底细胞癌的最大长径（皮肤镜标尺测量）；仅记测量值，不自动判断良恶性或手术指征。'
     },
+    {
+      key: 'okc_max_diam', title: '颌骨角化囊肿 (OKC) 最大径', shortTitle: '颌骨OKC径', category: 'lesion_core', unit: 'mm', decimals: 1,
+      chartMode: 'curve', changeMode: 'abs', color: '#2b5f8c', ctcaeTerm: null,
+      note: '无辐射颌面 MRI（首选）或必要口腔影像测得的 OKC 最大囊腔直径，配合颌骨三轨道原文留档。'
+    },
+    {
+      key: 'vit_d_25oh', title: '血清 25-羟维生素 D', shortTitle: '25(OH)D', category: 'safety_biochem', unit: 'ng/mL', decimals: 1,
+      chartMode: 'curve', changeMode: 'abs', color: '#b96d1b', ctcaeTerm: null,
+      note: '红线 1 必查伴随指标：终生严格防晒易致 25(OH)D 缺乏（<20），需定期检测并遵医嘱口服补充达标（30–100）。'
+    },
+    {
+      key: 'ck', title: '肌酸激酶 (CK)', shortTitle: 'CK', category: 'safety_biochem', unit: 'U/L', decimals: 0,
+      chartMode: 'curve', changeMode: 'abs', color: '#a8422c', ctcaeTerm: 'Creatine phosphokinase increased',
+      note: '红线 2 核心安全指标：监测 Hedgehog 抑制剂相关肌痉挛与肌毒性；若显著升高（>2.5×ULN）须立即就医排查横纹肌溶解。'
+    },
+    {
+      key: 'alt', title: '丙氨酸氨基转移酶 (ALT)', shortTitle: 'ALT', category: 'safety_biochem', unit: 'U/L', decimals: 0,
+      chartMode: 'curve', changeMode: 'abs', color: '#6b4c9a', ctcaeTerm: 'Alanine aminotransferase increased',
+      note: '反映肝细胞完整性与长期靶向服药期肝脏耐受性。'
+    },
+    {
+      key: 'hb', title: '血红蛋白 (Hb)', shortTitle: 'Hb', category: 'safety_biochem', unit: 'g/L', decimals: 0,
+      chartMode: 'curve', changeMode: 'abs', color: '#2b7a78', ctcaeTerm: 'Anemia',
+      note: '反映整体营养状态与味觉障碍导致的进食不足风险。'
+    },
+    {
+      key: 'bcc_active_count', title: '新发/在管 BCC 病灶数', shortTitle: '在管BCC数', category: 'discrete_nodes', unit: '处', decimals: 0,
+      chartMode: 'dots', changeMode: 'abs', color: '#b45309', ctcaeTerm: null,
+      note: '离散节点（不连折线）：按部位自查与复诊登记的当前在管/新发 BCC 处数，皮肤模块内按「新发/已处理/待处理」三态分账。'
+    },
+    {
+      key: 'hh_ae_ctcae', title: '味觉/肌痉挛 CTCAE 分级', shortTitle: 'CTCAE分级', category: 'discrete_nodes', unit: '级', decimals: 0,
+      chartMode: 'dots', changeMode: 'abs', color: '#be123c', ctcaeTerm: 'Dysgeusia / Muscle cramp',
+      note: '红线 2 离散节点（0–4 级，不连折线）：按 NCI-CTCAE v5.0 记录肌痉挛、味觉障碍或脱发最高客观分级。'
+    },
+  ]
 
-    /* ================= 档案 B · 成年长期随访，记录多 ================= */
-    B: {
-      id: 'B',
-      label: '档案 B · 长期随访（记录多）',
-      name: '阿岚（化名）',
-      ageText: '38 岁',
-      diagnosedAt: '2011-05-16',
-      diagnosedWhere: '演示医院 皮肤科 + 口腔颌面外科（虚构）',
-      geneRaw: 'PTCH1（报告原文摘录；报告编号已隐去）',
-      stage: '长期随访 · 皮肤每 6 个月、牙科每年',
-      nextEvent: { date: '2027-01-14', what: '皮肤科全身检查 + 皮损照片补拍', place: '演示医院 皮肤科' },
-
-      skin: {
-        sites: [
-          { id: 'nasal-dorsum', label: '鼻背', region: '面部',
-            photos: [
-              { date: '2019-04-12', tone: 2, note: '鼻背上那个小疙瘩，摸起来比去年硬一点。', source: '手机自拍（虚构）' },
-              { date: '2022-07-14', tone: 3, note: '原来那一块旁边又多了一个小的。', source: '手机自拍（虚构）' },
-              { date: '2026-09-10', tone: 1, note: '现在这块摸起来平的，颜色比周围浅一点。', source: '手机自拍（虚构）' }
-            ] },
-          { id: 'cheek-right', label: '右颧部', region: '面部',
-            photos: [
-              { date: '2020-06-18', tone: 1, note: '戴口罩磨到的地方长了一个，红红的。', source: '手机自拍（虚构）' },
-              { date: '2024-08-22', tone: 3, note: '同一位置又起来一个，比上次大。', source: '手机自拍（虚构）' }
-            ] },
-          { id: 'ear-back-left', label: '左耳后', region: '头颈',
-            photos: [
-              { date: '2021-05-20', tone: 2, note: '洗澡时摸到的，自己看不见，让家里人帮拍的。', source: '家属代拍（虚构）' },
-              { date: '2025-03-18', tone: 1, note: '做完处置以后留了一道浅印子。', source: '手机自拍（虚构）' }
-            ] },
-          { id: 'back-upper', label: '上背部', region: '躯干',
-            photos: [
-              { date: '2019-06-05', tone: 3, note: '背上一片，数不清，先拍个整体。', source: '家属代拍（虚构）' },
-              { date: '2023-04-06', tone: 2, note: '和上次比，右边肩胛骨附近多了一个。', source: '家属代拍（虚构）' }
-            ] },
-          { id: 'leg-right', label: '右小腿前侧', region: '四肢',
-            photos: [ { date: '2022-09-08', tone: 1, note: '夏天穿短裤晒到的位置，有一个小点。', source: '手机自拍（虚构）' } ] },
-          { id: 'forehead', label: '额部', region: '面部',
-            photos: [ { date: '2026-11-05', tone: 3, note: '这次新拍的，之前没单独建过这个部位。', source: '手机自拍（虚构）' } ] }
-        ],
-        records: [
-          { id: 'B-s1', date: '2019-04-12', siteId: 'nasal-dorsum', state: 'new', sizeText: '约 5 毫米（自述）', note: '摸起来比去年硬一点。', source: '皮肤自查记录（虚构）' },
-          { id: 'B-s2', date: '2019-06-05', siteId: 'back-upper', state: 'new', sizeText: '一片，未逐个数（自述）', note: '背上一片，数不清。', source: '皮肤自查记录（虚构）' },
-          { id: 'B-s3', date: '2019-06-05', siteId: 'nasal-dorsum', state: 'treated', sizeText: '约 5 毫米（自述）', note: '照抄处置单：已做切除（演示）。', source: '处置记录（虚构）' },
-          { id: 'B-s4', date: '2020-06-18', siteId: 'cheek-right', state: 'new', sizeText: '约 3 毫米（自述）', note: '戴口罩磨到的地方长了一个。', source: '皮肤自查记录（虚构）' },
-          { id: 'B-s5', date: '2022-07-14', siteId: 'nasal-dorsum', state: 'new', sizeText: '约 4 毫米（自述）', note: '原来那一块旁边又多了一个小的。', source: '皮肤自查记录（虚构）' },
-          { id: 'B-s6', date: '2022-07-14', siteId: 'back-upper', state: 'pending', sizeText: '多处，未逐个量（自述）', note: '背上这一片比三年前多了几个。', source: '皮肤自查记录（虚构）' },
-          { id: 'B-s7', date: '2022-09-08', siteId: 'leg-right', state: 'new', sizeText: '约 2 毫米（自述）', note: '晒到的位置有一个小点。', source: '皮肤自查记录（虚构）' },
-          { id: 'B-s8', date: '2022-09-08', siteId: 'back-upper', state: 'treated', sizeText: '多处（自述）', note: '照抄处置单：已做刮除 + 电干燥（演示）。', source: '处置记录（虚构）' },
-          { id: 'B-s9', date: '2023-04-06', siteId: 'back-upper', state: 'new', sizeText: '约 3 毫米（自述）', note: '右边肩胛骨附近多了一个。', source: '皮肤自查记录（虚构）' },
-          { id: 'B-s10', date: '2023-06-15', siteId: 'back-upper', state: 'treated', sizeText: '约 3 毫米（自述）', note: '照抄处置单：已做切除（演示）。', source: '处置记录（虚构）' },
-          { id: 'B-s11', date: '2024-08-22', siteId: 'cheek-right', state: 'new', sizeText: '约 6 毫米（自述）', note: '同一位置又起来一个，比上次大。', source: '皮肤自查记录（虚构）' },
-          { id: 'B-s12', date: '2024-10-10', siteId: 'cheek-right', state: 'treated', sizeText: '约 6 毫米（自述）', note: '照抄处置单：已做显微描记式切除（演示）。', source: '处置记录（虚构）' },
-          { id: 'B-s13', date: '2025-03-18', siteId: 'ear-back-left', state: 'new', sizeText: '约 4 毫米（自述）', note: '洗澡时摸到的。', source: '皮肤自查记录（虚构）' },
-          { id: 'B-s14', date: '2025-05-22', siteId: 'ear-back-left', state: 'treated', sizeText: '约 4 毫米（自述）', note: '照抄处置单：已做切除（演示）。', source: '处置记录（虚构）' },
-          { id: 'B-s15', date: '2026-09-10', siteId: 'nasal-dorsum', state: 'new', sizeText: '约 2 毫米（自述）', note: '在原来那道印子旁边。', source: '皮肤自查记录（虚构）' },
-          { id: 'B-s16', date: '2026-09-10', siteId: 'forehead', state: 'new', sizeText: '约 3 毫米（自述）', note: '这次新拍的部位，之前没单独记过。', source: '皮肤自查记录（虚构）' },
-          { id: 'B-s17', date: '2026-11-05', siteId: 'nasal-dorsum', state: 'treated', sizeText: '约 2 毫米（自述）', note: '照抄处置单：已做刮除 + 电干燥（演示）。', source: '处置记录（虚构）' }
-        ]
-      },
-
-      jaw: {
-        imaging: [
-          { id: 'B-j1', date: '2019-03-08', modality: '口腔全景片',
-            findingRaw: '（演示原文）左下颌骨见两处透射影，最大约 22 mm。', place: '演示医院 口腔颌面外科', source: '影像报告摘录（虚构）' },
-          { id: 'B-j2', date: '2021-03-11', modality: '颌面 MRI',
-            findingRaw: '（演示原文）左下颌骨术区旁见新发囊性信号，约 9 mm。', place: '演示医院 影像科', source: '影像报告摘录（虚构）' },
-          { id: 'B-j3', date: '2023-02-16', modality: '口腔全景片',
-            findingRaw: '（演示原文）下颌骨术区骨质改建，未见明确新发病变。', place: '演示医院 口腔颌面外科', source: '影像报告摘录（虚构）' },
-          { id: 'B-j4', date: '2025-02-20', modality: '颌面 MRI',
-            findingRaw: '（演示原文）右下颌骨见新发囊性病变两处，最大约 11 mm。', place: '演示医院 影像科', source: '影像报告摘录（虚构）' }
-        ],
-        procedures: [
-          { id: 'B-j5', date: '2019-05-10', kind: '摘除 + 刮治（照抄处置单原文）', place: '演示医院 口腔颌面外科',
-            noteRaw: '（演示原文）左下颌骨两处病变摘除并刮治，术后每年影像复查。', source: '处置记录（虚构）' },
-          { id: 'B-j6', date: '2021-04-22', kind: '开窗减压（照抄处置单原文）', place: '演示医院 口腔颌面外科',
-            noteRaw: '（演示原文）左下颌骨新发病变行开窗减压，6 个月后复查。', source: '处置记录（虚构）' },
-          { id: 'B-j7', date: '2025-04-17', kind: '摘除（照抄处置单原文）', place: '演示医院 口腔颌面外科',
-            noteRaw: '（演示原文）右下颌骨两处病变摘除，术后病理见「口腔颌面外科病理报告（演示）」。', source: '处置记录（虚构）' }
-        ],
-        recurrences: [
-          { id: 'B-j8', date: '2021-03-11', imagingId: 'B-j2', noteRaw: '（演示原文）术区旁新发囊性信号，约 9 mm。', source: '影像报告摘录（虚构）' },
-          { id: 'B-j9', date: '2025-02-20', imagingId: 'B-j4', noteRaw: '（演示原文）右下颌骨新发两处，最大约 11 mm。', source: '影像报告摘录（虚构）' }
-        ]
-      },
-
-      imaging: [
-        { id: 'skin-exam', label: '皮肤科全身检查', lastDate: '2026-11-05', nextDue: '2027-05-05',
-          interval: '每 6 个月（首次记录到 BCC 后按医生安排加密）',
-          place: '演示医院 皮肤科', findingRaw: '（演示原文）面部、背部见多处处置后改变，建议继续照片随访。', status: 'done' },
-        { id: 'dental', label: '牙科检查 + 口腔全景片 / 颌面 MRI', lastDate: '2025-02-20', nextDue: '2027-02-20',
-          interval: '发现病变后每年 1 次（指南原文口径）',
-          place: '演示医院 口腔颌面外科', findingRaw: '（演示原文）右下颌骨新发两处，见「颌骨与牙科」轨道。', status: 'done' },
-        { id: 'echo', label: '心脏超声（基线）', lastDate: '2019-07-18', nextDue: '',
-          interval: '诊断时做基线；有指征时复查', place: '演示医院 超声科',
-          findingRaw: '（演示原文）心脏结构未见明显异常。', status: 'done' },
-        { id: 'eye', label: '眼科检查（含眼压）', lastDate: '2026-08-20', nextDue: '2027-08-20',
-          interval: '有指征时复查；本次按主诊医生安排在年度随访里做', place: '演示医院 眼科',
-          findingRaw: '（演示原文）双眼眼压正常范围，眼底未见明显异常。', status: 'done' },
-        { id: 'brain-mri', label: '头颅 MRI（髓母细胞瘤筛查）', lastDate: '2019-07-18', nextDue: '',
-          interval: '未继续安排：是否做由神经科/主诊医生按基因型与体征决定', place: '演示医院 影像科',
-          findingRaw: '（演示原文）未见异常。', status: 'done' },
-        { id: 'spine', label: '脊柱 / 肋骨影像', lastDate: '2022-08-04', nextDue: '',
-          interval: '按骨科安排；本台只记录做没做', place: '演示医院 骨科',
-          findingRaw: '（演示原文）胸椎轻度侧弯，建议随访观察。', status: 'done' }
+  var profiles = [
+    {
+      id: 'gorlin-a',
+      name: '林女士（34岁 · PTCH1 靶向缩瘤期）',
+      ageYears: 34,
+      tag: 'PTCH1 c.2560+1G>A · 维莫德吉靶向缩瘤与防晒监测期',
+      headline: '34 岁 PTCH1 胚系变异，面部多发 BCC 经维莫德吉靶向缩瘤中；已登记用药前 7 天孕检阴性、高效双重避孕与停药后 24 个月洗脱期红线，左下颌 OKC 刮治术后无辐射颌面 MRI 随访中。',
+      geneVariantText: 'PTCH1 杂合致病性变异（c.2560+1G>A，常染色体显性遗传）；伴双侧掌跖点状凹陷及大脑镰钙化。',
+      anchorDate: '2026-04-15',
+      anchorLabel: '维莫德吉靶向缩瘤启动日',
+      actionPlan: '【主诊医生原话照录】1) 维莫德吉 150 mg qd 口服，坚持双重避孕及停药后 24 个月洗脱期；2) 严格 UPF50+ 物理防晒 + SPF50+ 防晒霜，口服维生素 D3 2000 IU/日；3) 严禁非必要 X 线/CT/放疗，颌面 OKC 与盆腔随访首选 MRI 与超声。',
+      dashKeys: ['max_bcc_diam', 'okc_max_diam', 'vit_d_25oh', 'ck'],
+      isDemo: true,
+      followups: [
+        { followupDate: '2026-04-10', eventKind: 'hh_safety', siteOrRegion: '全身育龄安全核对', imagingModality: '血清β-hCG', ionizingRadiation: false, pregnancyTestDate: '2026-04-10', washoutNote: '维莫德吉：用药前5天孕检阴性；已登记双重避孕及停药后24个月内严禁妊娠/哺乳/献血', verbatimText: '用药前 5 天血清 β-hCG 阴性，已落实宫内节育器+避孕套双重避孕。', org: '演示医院 皮肤科' },
+        { followupDate: '2026-04-12', eventKind: 'skin_bcc', siteOrRegion: '鼻翼右侧', bccState: 'pending', imagingModality: '皮肤镜', ionizingRadiation: false, verbatimText: '鼻翼右侧结节型 BCC 融合增大，标尺测量约 18.5 mm，待靶向缩瘤后评估 Mohs 切除。', org: '演示医院 皮肤科' },
+        { followupDate: '2026-04-22', eventKind: 'skin_bcc', siteOrRegion: '前额及上背部', bccState: 'treated', imagingModality: '皮肤镜', ionizingRadiation: false, verbatimText: '前额及上背部 3 处浅表型 BCC 行光动力疗法（PDT），术后按部位拍照留档。', org: '演示医院 皮肤科' },
+        { followupDate: '2026-08-15', eventKind: 'skin_bcc', siteOrRegion: '左颞部', bccState: 'treated', imagingModality: '皮肤镜', ionizingRadiation: false, verbatimText: '左颞部 1 处局限结节型 BCC 行 Mohs 显微描记切除。', org: '演示医院 皮肤科' },
+        { followupDate: '2026-11-08', eventKind: 'skin_bcc', siteOrRegion: '左前臂外侧', bccState: 'new', imagingModality: '手机自拍对照', ionizingRadiation: false, verbatimText: '新发现约 2 mm 微红小丘疹，已拍照建档待下次皮肤科复诊核对。', org: '患者自录' },
+        { followupDate: '2026-05-02', eventKind: 'jaw_imaging', siteOrRegion: '左下颌骨', imagingModality: '无辐射颌面MRI', ionizingRadiation: false, verbatimText: '【报告原文】左下颌骨体部见边界清晰囊性信号灶，最大径约 28.0 mm，未见皮质突破。', org: '演示医院 放射科' },
+        { followupDate: '2026-05-12', eventKind: 'jaw_procedure', siteOrRegion: '左下颌骨', imagingModality: '口腔颌面外科', ionizingRadiation: false, verbatimText: '【术式原话】全麻下行左下颌骨牙源性角化囊肿（OKC）刮治术+骨壁打磨。', org: '演示医院 口腔颌面外科' },
+        { followupDate: '2026-11-10', eventKind: 'jaw_recurrence', siteOrRegion: '左下颌骨', imagingModality: '无辐射颌面MRI', ionizingRadiation: false, verbatimText: '【报告原文】术后 6 个月无辐射颌面 MRI 复查见骨腔渐进性成骨缩窄（4.0 mm），暂未见明确复发征象。', org: '演示医院 放射科' },
+        { followupDate: '2026-06-10', eventKind: 'neuro_mri', siteOrRegion: '盆腔超声（卵巢纤维瘤排查）', imagingModality: '盆腔超声', ionizingRadiation: false, verbatimText: '【报告原文】双侧卵巢未见明确纤维瘤样实性占位（零电离辐射）。', org: '演示医院 超声科' },
+        { followupDate: '2026-04-20', eventKind: 'family_screening', siteOrRegion: '父亲', familyAssessed: '已评估', verbatimText: '既往颌骨囊肿史，外院确认符合 NBCCS 表型。', org: '外院遗传咨询' },
+        { followupDate: '2026-04-20', eventKind: 'family_screening', siteOrRegion: '妹妹（29岁）', familyAssessed: '未评估', verbatimText: '计划下季度预约遗传咨询门诊。', org: '家属登记' },
+        { followupDate: '2026-04-20', eventKind: 'family_screening', siteOrRegion: '女儿（6岁）', familyAssessed: '不清楚', verbatimText: '儿科随访中，待与遗传科医生沟通评估时机。', org: '家属登记' },
       ],
-
-      family: [
-        { id: 'B-f1', relation: '母亲', assessed: '已评估', date: '2012-03-14', place: '演示医院 遗传咨询门诊',
-          noteRaw: '（演示原文）临床评估后按遗传咨询方案安排（演示）。' },
-        { id: 'B-f2', relation: '弟弟', assessed: '已评估', date: '2018-09-20', place: '演示医院 皮肤科',
-          noteRaw: '（演示原文）皮肤科查体 + 颌面影像，未见明确病变（演示）。' },
-        { id: 'B-f3', relation: '女儿（9 岁）', assessed: '未评估', date: '', place: '',
-          noteRaw: '医生说按她的年龄与体征再看时机（演示原话）。' },
-        { id: 'B-f4', relation: '父亲', assessed: '不清楚', date: '', place: '',
-          noteRaw: '家里没人说得清当年查没查过（演示）。' },
-        { id: 'B-f5', relation: '表姐', assessed: '不清楚', date: '', place: '',
-          noteRaw: '旁系亲属，本台只记一笔，不判断（演示）。' }
+      treatments: [
+        { courseKind: 'photoprotection_vitd', title: '严格防晒 + 维D3补充', regimenText: '全年 UPF50+ 物理防晒 + SPF50+/PA++++ 防晒霜 + 维生素 D3 2000 IU/日口服', startDate: '2026-04-10', endDate: '2026-11-28', cycleLabel: '全周期', safetyNote: '红线 1：防晒致 25(OH)D 偏低，口服补充后稳步达标', statusText: '进行中', org: '演示医院 皮肤科' },
+        { courseKind: 'derm_local_therapy', title: '皮肤科 PDT / Mohs 切除', regimenText: '前额及上背部 3 处浅表 BCC 行光动力疗法（PDT）2 次 + 左颞部 Mohs 切除', startDate: '2026-04-22', endDate: '2026-08-15', doseCount: 3, cycleLabel: '局部处置', safetyNote: '严禁以放疗替代皮肤科手术', statusText: '已完成', org: '演示医院 皮肤科' },
+        { courseKind: 'hh_inhibitor', title: '维莫德吉 150mg qd 靶向缩瘤', regimenText: 'Vismodegib 150 mg qd（2026-08-01 至 08-28 医师指导间歇休药 4 周缓解肌痉挛）', startDate: '2026-04-15', endDate: '2026-11-28', cycleLabel: '间歇管理', safetyNote: '红线 2：孕检阴性+双重避孕+停药后 24 个月洗脱期；密切监测 CK 与 CTCAE 分级', statusText: '进行中', org: '演示医院 皮肤科' },
+        { courseKind: 'okc_neuro_mri', title: '颌面 OKC 刮治 + 无辐射 MRI', regimenText: '左下颌骨 OKC 刮治术 + 术后 3/6 个月无辐射颌面 MRI + 年度盆腔超声', startDate: '2026-05-12', endDate: '2026-11-28', cycleLabel: '零CT/X线', safetyNote: '红线 1：全程采用 MRI 与超声，累积非必要 CT = 0 次', statusText: '进行中', org: '演示医院 口腔颌面外科' },
       ],
+      labs: [
+        { metricKey: 'max_bcc_diam', date: '2026-04-10', carePhase: '基线评估', value: 18.5, unit: 'mm', refLow: 0, refHigh: 0, method: '皮肤镜标尺', org: '演示医院 皮肤科' },
+        { metricKey: 'max_bcc_diam', date: '2026-06-05', carePhase: '靶向缩瘤期', value: 14.2, unit: 'mm', refLow: 0, refHigh: 0, method: '皮肤镜标尺', org: '演示医院 皮肤科' },
+        { metricKey: 'max_bcc_diam', date: '2026-07-28', carePhase: '靶向缩瘤期', value: 10.6, unit: 'mm', refLow: 0, refHigh: 0, method: '皮肤镜标尺', org: '演示医院 皮肤科' },
+        { metricKey: 'max_bcc_diam', date: '2026-09-18', carePhase: '间歇休药后', value: 7.8, unit: 'mm', refLow: 0, refHigh: 0, method: '皮肤镜标尺', org: '演示医院 皮肤科' },
+        { metricKey: 'max_bcc_diam', date: '2026-11-10', carePhase: '靶向巩固期', value: 6.2, unit: 'mm', refLow: 0, refHigh: 0, method: '皮肤镜标尺', org: '演示医院 皮肤科' },
 
-      visitPrep: {
-        bring: ['近 5 年的皮损处置记录（按日期）', '最近一次颌面 MRI 报告与光盘', '家族成员评估记录（谁哪年做过什么检查）',
-          '这次想问的问题（见右列）'],
-        questions: ['我背上这一片，哪些是你希望我继续拍照片跟的？',
-          '牙科上次处置的地方，下次影像是明年 2 月还是更早？',
-          '我女儿现在 9 岁，什么时候该带她去评估？'],
-        lastVisit: { date: '2026-08-20', summaryRaw: '（演示原文）年度随访：皮肤、眼科完成；颌面影像按 2027-02 安排；家属评估记录已更新。' }
-      },
+        { metricKey: 'okc_max_diam', date: '2026-04-10', carePhase: '术前基线', value: 28.0, unit: 'mm', refLow: 0, refHigh: 0, method: '无辐射颌面MRI', org: '演示医院 放射科' },
+        { metricKey: 'okc_max_diam', date: '2026-06-05', carePhase: '刮治术后', value: 8.5, unit: 'mm', refLow: 0, refHigh: 0, method: '无辐射颌面MRI', org: '演示医院 放射科' },
+        { metricKey: 'okc_max_diam', date: '2026-07-28', carePhase: '术后随访', value: 5.2, unit: 'mm', refLow: 0, refHigh: 0, method: '无辐射颌面MRI', org: '演示医院 放射科' },
+        { metricKey: 'okc_max_diam', date: '2026-09-18', carePhase: '术后随访', value: 4.4, unit: 'mm', refLow: 0, refHigh: 0, method: '无辐射颌面MRI', org: '演示医院 放射科' },
+        { metricKey: 'okc_max_diam', date: '2026-11-10', carePhase: '6月复查', value: 4.0, unit: 'mm', refLow: 0, refHigh: 0, method: '无辐射颌面MRI', org: '演示医院 放射科' },
 
-      metrics: {
-        bcc_new: [
-          { date: '2019-04-12', value: 3, source: '皮肤自查记录（虚构）' },
-          { date: '2020-06-18', value: 2, source: '皮肤自查记录（虚构）' },
-          { date: '2021-05-20', value: 1, source: '皮肤自查记录（虚构）' },
-          { date: '2022-07-14', value: 4, source: '皮肤自查记录（虚构）' },
-          { date: '2023-04-06', value: 2, source: '皮肤自查记录（虚构）' },
-          { date: '2024-08-22', value: 3, source: '皮肤自查记录（虚构）' },
-          { date: '2025-03-18', value: 1, source: '皮肤自查记录（虚构）' },
-          { date: '2026-09-10', value: 2, source: '皮肤自查记录（虚构）' }
-        ],
-        bcc_treated: [
-          { date: '2019-06-05', value: 3, source: '处置记录（虚构）' },
-          { date: '2020-08-13', value: 2, source: '处置记录（虚构）' },
-          { date: '2021-07-01', value: 1, source: '处置记录（虚构）' },
-          { date: '2022-09-08', value: 4, source: '处置记录（虚构）' },
-          { date: '2023-06-15', value: 2, source: '处置记录（虚构）' },
-          { date: '2024-10-10', value: 3, source: '处置记录（虚构）' },
-          { date: '2025-05-22', value: 1, source: '处置记录（虚构）' },
-          { date: '2026-11-05', value: 1, source: '处置记录（虚构）' }
-        ],
-        bcc_pending: [
-          { date: '2019-04-12', value: 3, source: '皮肤自查记录（虚构）' },
-          { date: '2019-06-05', value: 0, source: '皮肤自查记录（虚构）' },
-          { date: '2020-06-18', value: 2, source: '皮肤自查记录（虚构）' },
-          { date: '2020-08-13', value: 0, source: '皮肤自查记录（虚构）' },
-          { date: '2021-05-20', value: 1, source: '皮肤自查记录（虚构）' },
-          { date: '2021-07-01', value: 0, source: '皮肤自查记录（虚构）' },
-          { date: '2022-07-14', value: 4, source: '皮肤自查记录（虚构）' },
-          { date: '2022-09-08', value: 0, source: '皮肤自查记录（虚构）' },
-          { date: '2023-04-06', value: 2, source: '皮肤自查记录（虚构）' },
-          { date: '2023-06-15', value: 0, source: '皮肤自查记录（虚构）' },
-          { date: '2024-08-22', value: 3, source: '皮肤自查记录（虚构）' },
-          { date: '2024-10-10', value: 0, source: '皮肤自查记录（虚构）' },
-          { date: '2025-03-18', value: 1, source: '皮肤自查记录（虚构）' },
-          { date: '2025-05-22', value: 0, source: '皮肤自查记录（虚构）' },
-          { date: '2026-09-10', value: 2, source: '皮肤自查记录（虚构）' },
-          { date: '2026-11-05', value: 1, source: '皮肤自查记录（虚构）' }
-        ],
-        skin_sites: [
-          { date: '2019-04-12', value: 2, source: '照片档案（虚构）' },
-          { date: '2020-06-18', value: 3, source: '照片档案（虚构）' },
-          { date: '2022-07-14', value: 4, source: '照片档案（虚构）' },
-          { date: '2024-08-22', value: 5, source: '照片档案（虚构）' },
-          { date: '2026-09-10', value: 6, source: '照片档案（虚构）' }
-        ],
-        okc_lesions: [
-          { date: '2019-03-08', value: 2, source: '颌面影像报告摘录（虚构）' },
-          { date: '2021-03-11', value: 1, source: '颌面影像报告摘录（虚构）' },
-          { date: '2023-02-16', value: 0, source: '颌面影像报告摘录（虚构）' },
-          { date: '2025-02-20', value: 2, source: '颌面影像报告摘录（虚构）' }
-        ],
-        dental_proc: [
-          { date: '2019-05-10', value: 1, source: '处置记录（虚构）' },
-          { date: '2021-04-22', value: 1, source: '处置记录（虚构）' },
-          { date: '2023-03-30', value: 1, source: '处置记录（虚构）' },
-          { date: '2025-04-17', value: 1, source: '处置记录（虚构）' }
-        ],
-        okc_recur: [
-          { date: '2019-03-08', value: 0, source: '颌面影像报告摘录（虚构）' },
-          { date: '2021-03-11', value: 1, source: '颌面影像报告摘录（虚构）' },
-          { date: '2023-02-16', value: 0, source: '颌面影像报告摘录（虚构）' },
-          { date: '2025-02-20', value: 2, source: '颌面影像报告摘录（虚构）' }
-        ],
-        imaging_done: [
-          { date: '2019-07-18', value: 3, source: '随访节点记录（虚构）' },
-          { date: '2020-07-09', value: 4, source: '随访节点记录（虚构）' },
-          { date: '2021-08-12', value: 5, source: '随访节点记录（虚构）' },
-          { date: '2022-08-04', value: 5, source: '随访节点记录（虚构）' },
-          { date: '2023-07-27', value: 6, source: '随访节点记录（虚构）' },
-          { date: '2024-08-15', value: 5, source: '随访节点记录（虚构）' },
-          { date: '2025-08-07', value: 6, source: '随访节点记录（虚构）' },
-          { date: '2026-08-20', value: 6, source: '随访节点记录（虚构）' }
-        ],
-        fam_assessed: [
-          { date: '2015-05-14', value: 1, source: '家族筛查矩阵（虚构）' },
-          { date: '2018-09-20', value: 2, source: '家族筛查矩阵（虚构）' },
-          { date: '2022-06-16', value: 3, source: '家族筛查矩阵（虚构）' }
-        ]
-      }
+        { metricKey: 'vit_d_25oh', date: '2026-04-10', carePhase: '基线评估', value: 16.4, unit: 'ng/mL', refLow: 30, refHigh: 100, method: '化学发光法', org: '演示医院 检验科' },
+        { metricKey: 'vit_d_25oh', date: '2026-06-05', carePhase: '补维D后', value: 22.8, unit: 'ng/mL', refLow: 30, refHigh: 100, method: '化学发光法', org: '演示医院 检验科' },
+        { metricKey: 'vit_d_25oh', date: '2026-07-28', carePhase: '补维D后', value: 28.5, unit: 'ng/mL', refLow: 30, refHigh: 100, method: '化学发光法', org: '演示医院 检验科' },
+        { metricKey: 'vit_d_25oh', date: '2026-09-18', carePhase: '达标随访', value: 33.2, unit: 'ng/mL', refLow: 30, refHigh: 100, method: '化学发光法', org: '演示医院 检验科' },
+        { metricKey: 'vit_d_25oh', date: '2026-11-10', carePhase: '稳态随访', value: 36.8, unit: 'ng/mL', refLow: 30, refHigh: 100, method: '化学发光法', org: '演示医院 检验科' },
+
+        { metricKey: 'ck', date: '2026-04-10', carePhase: '基线评估', value: 92, unit: 'U/L', refLow: 30, refHigh: 145, method: '速率法', org: '演示医院 检验科' },
+        { metricKey: 'ck', date: '2026-06-05', carePhase: '靶向服药期', value: 268, unit: 'U/L', refLow: 30, refHigh: 145, method: '速率法', org: '演示医院 检验科' },
+        { metricKey: 'ck', date: '2026-07-28', carePhase: '肌痉挛高峰', value: 345, unit: 'U/L', refLow: 30, refHigh: 145, method: '速率法', org: '演示医院 检验科' },
+        { metricKey: 'ck', date: '2026-09-18', carePhase: '间歇休药后', value: 210, unit: 'U/L', refLow: 30, refHigh: 145, method: '速率法', org: '演示医院 检验科' },
+        { metricKey: 'ck', date: '2026-11-10', carePhase: '稳定恢复', value: 148, unit: 'U/L', refLow: 30, refHigh: 145, method: '速率法', org: '演示医院 检验科' },
+
+        { metricKey: 'alt', date: '2026-04-10', carePhase: '基线评估', value: 22, unit: 'U/L', refLow: 7, refHigh: 40, method: '酶法', org: '演示医院 检验科' },
+        { metricKey: 'alt', date: '2026-06-05', carePhase: '靶向服药期', value: 36, unit: 'U/L', refLow: 7, refHigh: 40, method: '酶法', org: '演示医院 检验科' },
+        { metricKey: 'alt', date: '2026-07-28', carePhase: '靶向服药期', value: 44, unit: 'U/L', refLow: 7, refHigh: 40, method: '酶法', org: '演示医院 检验科' },
+        { metricKey: 'alt', date: '2026-09-18', carePhase: '间歇休药后', value: 31, unit: 'U/L', refLow: 7, refHigh: 40, method: '酶法', org: '演示医院 检验科' },
+        { metricKey: 'alt', date: '2026-11-10', carePhase: '稳态随访', value: 26, unit: 'U/L', refLow: 7, refHigh: 40, method: '酶法', org: '演示医院 检验科' },
+
+        { metricKey: 'hb', date: '2026-04-10', carePhase: '基线评估', value: 128, unit: 'g/L', refLow: 115, refHigh: 150, method: '血细胞分析', org: '演示医院 检验科' },
+        { metricKey: 'hb', date: '2026-06-05', carePhase: '靶向服药期', value: 126, unit: 'g/L', refLow: 115, refHigh: 150, method: '血细胞分析', org: '演示医院 检验科' },
+        { metricKey: 'hb', date: '2026-07-28', carePhase: '味觉减退期', value: 124, unit: 'g/L', refLow: 115, refHigh: 150, method: '血细胞分析', org: '演示医院 检验科' },
+        { metricKey: 'hb', date: '2026-09-18', carePhase: '营养调整后', value: 129, unit: 'g/L', refLow: 115, refHigh: 150, method: '血细胞分析', org: '演示医院 检验科' },
+        { metricKey: 'hb', date: '2026-11-10', carePhase: '稳态随访', value: 134, unit: 'g/L', refLow: 115, refHigh: 150, method: '血细胞分析', org: '演示医院 检验科' },
+
+        { metricKey: 'bcc_active_count', date: '2026-04-10', carePhase: '基线评估', value: 7, unit: '处', refLow: 0, refHigh: 0, method: '皮肤科登记', org: '演示医院 皮肤科' },
+        { metricKey: 'bcc_active_count', date: '2026-06-05', carePhase: '局部处置后', value: 5, unit: '处', refLow: 0, refHigh: 0, method: '皮肤科登记', org: '演示医院 皮肤科' },
+        { metricKey: 'bcc_active_count', date: '2026-07-28', carePhase: '靶向缩瘤期', value: 4, unit: '处', refLow: 0, refHigh: 0, method: '皮肤科登记', org: '演示医院 皮肤科' },
+        { metricKey: 'bcc_active_count', date: '2026-09-18', carePhase: 'Mohs切除后', value: 3, unit: '处', refLow: 0, refHigh: 0, method: '皮肤科登记', org: '演示医院 皮肤科' },
+        { metricKey: 'bcc_active_count', date: '2026-11-10', carePhase: '近期随访', value: 2, unit: '处', refLow: 0, refHigh: 0, method: '皮肤科登记', org: '演示医院 皮肤科' },
+
+        { metricKey: 'hh_ae_ctcae', date: '2026-04-10', carePhase: '基线评估', value: 0, unit: '级', refLow: 0, refHigh: 0, method: 'CTCAE v5.0', org: '演示医院 皮肤科' },
+        { metricKey: 'hh_ae_ctcae', date: '2026-06-05', carePhase: '靶向服药期', value: 2, unit: '级', refLow: 0, refHigh: 0, method: 'CTCAE v5.0', org: '演示医院 皮肤科' },
+        { metricKey: 'hh_ae_ctcae', date: '2026-07-28', carePhase: '靶向服药期', value: 2, unit: '级', refLow: 0, refHigh: 0, method: 'CTCAE v5.0', org: '演示医院 皮肤科' },
+        { metricKey: 'hh_ae_ctcae', date: '2026-09-18', carePhase: '间歇休药后', value: 1, unit: '级', refLow: 0, refHigh: 0, method: 'CTCAE v5.0', org: '演示医院 皮肤科' },
+        { metricKey: 'hh_ae_ctcae', date: '2026-11-10', carePhase: '稳态随访', value: 1, unit: '级', refLow: 0, refHigh: 0, method: 'CTCAE v5.0', org: '演示医院 皮肤科' },
+      ],
+      meds: [
+        { name: '维莫德吉 (Vismodegib)', schedule: '150 mg 口服 每日 1 次（按医嘱间歇休药管理）', since: '2026-04-15', note: '红线 2：孕检阴性+双重避孕+停药后 24 个月洗脱期，严禁哺乳/献血' },
+        { name: '维生素 D3 软胶囊', schedule: '2000 IU 口服 每日 1 次', since: '2026-04-15', note: '红线 1 伴随补充：严格防晒下维持 25(OH)D ≥ 30 ng/mL' },
+      ],
+      visitPrep: [
+        { kind: 'redline', content: '向任何接诊科室出示：高林综合征（PTCH1）终生严禁非必要 X 线/CT/放疗，颌面与颅脑随访首选无辐射 MRI 与超声。', sourceRef: '红线 1 · 辐射严控', selectedForExport: true, addedOn: '2026-11-10' },
+        { kind: 'redline', content: '确认维莫德吉停药后 24 个月洗脱期双重避孕登记及下一次血清 β-hCG / CK 复查时间。', sourceRef: '红线 2 · 强致畸洗脱期', selectedForExport: true, addedOn: '2026-11-10' },
+        { kind: 'question', content: '鼻翼右侧靶病灶已缩小至 6.2 mm，是否适合在下次门诊评估择期行 Mohs 切除，并讨论后续间歇休药方案？', sourceRef: '皮肤病灶对照', selectedForExport: true, addedOn: '2026-11-12' },
+        { kind: 'checklist', content: '携带 2026-11-10 皮肤部位前后对比照片、无辐射颌面 MRI 报告原件及近 3 次 CK/25(OH)D 化验单。', sourceRef: '门诊资料清单', selectedForExport: true, addedOn: '2026-11-12' },
+      ],
+      feelings: [
+        { kind: 'feel', notedOn: '2026-11-09', topic: '肌痉挛与睡眠困扰', body: '7 月夜间小腿抽筋最明显，按医生建议休药 4 周并补镁后好了很多，现在只是偶尔轻微发紧。', author: '患者自述', private: true },
+        { kind: 'appearance_anxiety', notedOn: '2026-10-20', topic: '外貌与防晒压力', body: '鼻翼旁那块缩到 6 毫米多后心里踏实了些，出门还是坚持戴宽檐帽和防晒口罩。', author: '患者自述', private: true },
+      ],
+      reports: [
+        { reportKey: 'RPT-G-01', title: '胚系基因检测报告（PTCH1 c.2560+1G>A）', kind: '基因检测报告', reportedOn: '2026-04-08', sourceState: '原件已登记', keyFinding: '检出 PTCH1 杂合致病性剪接位点变异 c.2560+1G>A。' },
+        { reportKey: 'RPT-G-02', title: '无辐射颌面 MRI 术后 6 个月复查', kind: '颌面MRI', reportedOn: '2026-11-10', sourceState: '原件已登记', keyFinding: '左下颌骨 OKC 刮治术后骨腔缩窄至 4.0 mm，未见明确复发征象，未使用电离辐射。' },
+      ],
+      docs: [
+        { name: 'PTCH1 基因检测报告原件.pdf', docType: '基因检测报告', docDate: '2026-04-08', state: '已核对' },
+        { name: '2026-11-10_无辐射颌面MRI报告.pdf', docType: '影像报告', docDate: '2026-11-10', state: '已核对' },
+      ],
+      hospitals: [
+        { name: '演示大学附属第一医院', dept: '皮肤科 / 口腔颌面外科 MDT', contact: '门诊随访档案号 GOR-A01' },
+      ],
+      savedTrials: [
+        { nctId: 'NCT01556009', recordId: 'ctv:NCT01556009', tierLabel: '字段都对得上', matchedCount: 4, checkedCount: 4, unknownCount: 0, statusNote: '登记状态，未核实' },
+      ],
+    },
+    {
+      id: 'gorlin-b',
+      name: '辰辰（11岁 · SUFU 无辐射 MRI 随访期）',
+      ageYears: 11,
+      tag: 'SUFU c.71dupG · 掌跖凹陷+大脑镰钙化 · 零辐射随访期',
+      headline: '11 岁 SUFU 胚系变异男童（父母代记），见双侧掌跖点状凹陷与大脑镰早期钙化；全程坚持无辐射脑部/颌面 MRI 与超声监测（非必要 CT = 0 次），因儿童骨骼生长期严禁 Hedgehog 抑制剂防骨骺早闭。',
+      geneVariantText: 'SUFU 杂合致病性变异（c.71dupG，常染色体显性遗传）；双侧掌跖点状凹陷、大脑镰早期钙化。',
+      anchorDate: '2026-05-20',
+      anchorLabel: '本年度儿童多学科无辐射随访节点',
+      actionPlan: '【主诊医生原话照录】1) 严禁非必要 X 线/CT/放疗，外伤或牙科评估优先超声与 MRI；2) 年度无辐射脑部 MRI 排查髓母细胞瘤/脑膜瘤 + 颌面 MRI 排查早期 OKC；3) 严格防晒并口服儿童维生素 D3 800–1000 IU/日；4) 当前无活动性 BCC，儿童期禁用 Hedgehog 抑制剂。',
+      dashKeys: ['vit_d_25oh', 'hb', 'ck', 'alt'],
+      isDemo: true,
+      followups: [
+        { followupDate: '2026-05-20', eventKind: 'skin_bcc', siteOrRegion: '手掌/足底（掌跖点状凹陷）', bccState: 'new', imagingModality: '皮肤镜', ionizingRadiation: false, verbatimText: '双侧掌跖见多发 1–2 mm 点状凹陷，全身皮肤镜检查未见可疑活动性 BCC（0 处）。', org: '演示儿童医院 皮肤科' },
+        { followupDate: '2026-08-22', eventKind: 'jaw_imaging', siteOrRegion: '上下颌骨恒牙萌出区', imagingModality: '无辐射颌面MRI', ionizingRadiation: false, verbatimText: '【报告原文】无辐射颌面 MRI 示恒牙胚排列尚可，上下颌骨未见明确牙源性角化囊肿（OKC）囊腔（0 mm）。', org: '演示儿童医院 放射科' },
+        { followupDate: '2026-11-12', eventKind: 'neuro_mri', siteOrRegion: '颅脑（SUFU 儿童期 MRI 监测）', imagingModality: '无辐射脑部MRI', ionizingRadiation: false, verbatimText: '【报告原文】大脑镰早期钙化同前，后颅窝及脑实质未见髓母细胞瘤或脑膜瘤占位（累计非必要 CT = 0 次）。', org: '演示儿童医院 神经肿瘤随访门诊' },
+        { followupDate: '2026-05-20', eventKind: 'family_screening', siteOrRegion: '母亲（38岁）', familyAssessed: '已评估', verbatimText: '检出同源 SUFU 变异，定期皮肤科与脑部 MRI 随访中。', org: '演示医院 遗传咨询' },
+        { followupDate: '2026-05-20', eventKind: 'family_screening', siteOrRegion: '父亲（40岁）', familyAssessed: '已评估', verbatimText: '基因检测未检出 SUFU 致病性变异。', org: '演示医院 遗传咨询' },
+        { followupDate: '2026-05-20', eventKind: 'family_screening', siteOrRegion: '弟弟（6岁）', familyAssessed: '已评估', verbatimText: '家系位点验证未检出致病性变异。', org: '演示医院 遗传咨询' },
+      ],
+      treatments: [
+        { courseKind: 'photoprotection_vitd', title: '校园防晒 + 儿童维D3补充', regimenText: '校园/户外 UPF50+ 防晒衣+遮阳帽 + 儿童 SPF50+ 防晒霜 + 维生素 D3 800–1000 IU/日', startDate: '2025-11-15', endDate: '2026-11-28', cycleLabel: '年度管理', safetyNote: '红线 1：25(OH)D 由 21.5 升至 38.4 ng/mL 达标', statusText: '进行中', org: '演示儿童医院 儿保科' },
+        { courseKind: 'derm_local_therapy', title: '年度皮肤镜全身基线筛查', regimenText: '年度皮肤科全身皮肤镜筛查 + 掌跖凹陷建档（无活动性 BCC，无需手术）', startDate: '2026-05-20', endDate: '2026-11-28', cycleLabel: '年度随访', safetyNote: '无需创伤性处置', statusText: '进行中', org: '演示儿童医院 皮肤科' },
+        { courseKind: 'hh_inhibitor', title: 'Hedgehog 抑制剂（儿童期禁用）', regimenText: '未启用（11 岁骨骼发育期且无活动性 BCC，严格规避骨骺早闭风险）', startDate: '2025-11-15', endDate: '2026-11-28', cycleLabel: '红线规避', safetyNote: '红线 2：儿童骨骺未闭禁用 SMO 抑制剂', statusText: '儿童期未启用', org: '演示儿童医院 MDT' },
+        { courseKind: 'okc_neuro_mri', title: 'SUFU 儿童无辐射脑部/颌面 MRI', regimenText: '年度无辐射脑部 MRI + 无辐射颌面 MRI 替代全景 X 线 + 眼科眼压基线复查', startDate: '2025-11-15', endDate: '2026-11-28', cycleLabel: '零电离辐射', safetyNote: '红线 1：随身携带禁非必要 X 线/CT 医疗警示卡', statusText: '进行中', org: '演示儿童医院 神经肿瘤/口腔科' },
+      ],
+      labs: [
+        { metricKey: 'max_bcc_diam', date: '2025-11-15', carePhase: '儿童随访', value: 0, unit: 'mm', refLow: 0, refHigh: 0, method: '皮肤镜筛查', org: '演示儿童医院 皮肤科' },
+        { metricKey: 'max_bcc_diam', date: '2026-02-18', carePhase: '儿童随访', value: 0, unit: 'mm', refLow: 0, refHigh: 0, method: '家长拍照对照', org: '家属自录' },
+        { metricKey: 'max_bcc_diam', date: '2026-05-20', carePhase: '年度复查', value: 0, unit: 'mm', refLow: 0, refHigh: 0, method: '皮肤镜筛查', org: '演示儿童医院 皮肤科' },
+        { metricKey: 'max_bcc_diam', date: '2026-08-22', carePhase: '儿童随访', value: 0, unit: 'mm', refLow: 0, refHigh: 0, method: '家长拍照对照', org: '家属自录' },
+        { metricKey: 'max_bcc_diam', date: '2026-11-12', carePhase: '年度复查', value: 0, unit: 'mm', refLow: 0, refHigh: 0, method: '皮肤镜筛查', org: '演示儿童医院 皮肤科' },
+
+        { metricKey: 'okc_max_diam', date: '2025-11-15', carePhase: '儿童随访', value: 0, unit: 'mm', refLow: 0, refHigh: 0, method: '无辐射颌面MRI', org: '演示儿童医院 放射科' },
+        { metricKey: 'okc_max_diam', date: '2026-02-18', carePhase: '儿童随访', value: 0, unit: 'mm', refLow: 0, refHigh: 0, method: '口腔科体格检查', org: '演示儿童医院 口腔科' },
+        { metricKey: 'okc_max_diam', date: '2026-05-20', carePhase: '年度复查', value: 0, unit: 'mm', refLow: 0, refHigh: 0, method: '口腔科体格检查', org: '演示儿童医院 口腔科' },
+        { metricKey: 'okc_max_diam', date: '2026-08-22', carePhase: '年度MRI', value: 0, unit: 'mm', refLow: 0, refHigh: 0, method: '无辐射颌面MRI', org: '演示儿童医院 放射科' },
+        { metricKey: 'okc_max_diam', date: '2026-11-12', carePhase: '儿童随访', value: 0, unit: 'mm', refLow: 0, refHigh: 0, method: '口腔科体格检查', org: '演示儿童医院 口腔科' },
+
+        { metricKey: 'vit_d_25oh', date: '2025-11-15', carePhase: '防晒基线', value: 21.5, unit: 'ng/mL', refLow: 30, refHigh: 100, method: '化学发光法', org: '演示儿童医院 检验科' },
+        { metricKey: 'vit_d_25oh', date: '2026-02-18', carePhase: '补维D3期', value: 26.8, unit: 'ng/mL', refLow: 30, refHigh: 100, method: '化学发光法', org: '演示儿童医院 检验科' },
+        { metricKey: 'vit_d_25oh', date: '2026-05-20', carePhase: '达标随访', value: 31.2, unit: 'ng/mL', refLow: 30, refHigh: 100, method: '化学发光法', org: '演示儿童医院 检验科' },
+        { metricKey: 'vit_d_25oh', date: '2026-08-22', carePhase: '达标随访', value: 35.6, unit: 'ng/mL', refLow: 30, refHigh: 100, method: '化学发光法', org: '演示儿童医院 检验科' },
+        { metricKey: 'vit_d_25oh', date: '2026-11-12', carePhase: '稳态随访', value: 38.4, unit: 'ng/mL', refLow: 30, refHigh: 100, method: '化学发光法', org: '演示儿童医院 检验科' },
+
+        { metricKey: 'ck', date: '2025-11-15', carePhase: '基线体检', value: 96, unit: 'U/L', refLow: 30, refHigh: 200, method: '速率法', org: '演示儿童医院 检验科' },
+        { metricKey: 'ck', date: '2026-02-18', carePhase: '儿童随访', value: 104, unit: 'U/L', refLow: 30, refHigh: 200, method: '速率法', org: '演示儿童医院 检验科' },
+        { metricKey: 'ck', date: '2026-05-20', carePhase: '年度体检', value: 88, unit: 'U/L', refLow: 30, refHigh: 200, method: '速率法', org: '演示儿童医院 检验科' },
+        { metricKey: 'ck', date: '2026-08-22', carePhase: '儿童随访', value: 112, unit: 'U/L', refLow: 30, refHigh: 200, method: '速率法', org: '演示儿童医院 检验科' },
+        { metricKey: 'ck', date: '2026-11-12', carePhase: '年度复查', value: 94, unit: 'U/L', refLow: 30, refHigh: 200, method: '速率法', org: '演示儿童医院 检验科' },
+
+        { metricKey: 'alt', date: '2025-11-15', carePhase: '基线体检', value: 16, unit: 'U/L', refLow: 7, refHigh: 40, method: '酶法', org: '演示儿童医院 检验科' },
+        { metricKey: 'alt', date: '2026-02-18', carePhase: '儿童随访', value: 18, unit: 'U/L', refLow: 7, refHigh: 40, method: '酶法', org: '演示儿童医院 检验科' },
+        { metricKey: 'alt', date: '2026-05-20', carePhase: '年度体检', value: 15, unit: 'U/L', refLow: 7, refHigh: 40, method: '酶法', org: '演示儿童医院 检验科' },
+        { metricKey: 'alt', date: '2026-08-22', carePhase: '儿童随访', value: 19, unit: 'U/L', refLow: 7, refHigh: 40, method: '酶法', org: '演示儿童医院 检验科' },
+        { metricKey: 'alt', date: '2026-11-12', carePhase: '年度复查', value: 17, unit: 'U/L', refLow: 7, refHigh: 40, method: '酶法', org: '演示儿童医院 检验科' },
+
+        { metricKey: 'hb', date: '2025-11-15', carePhase: '基线体检', value: 126, unit: 'g/L', refLow: 115, refHigh: 155, method: '血细胞分析', org: '演示儿童医院 检验科' },
+        { metricKey: 'hb', date: '2026-02-18', carePhase: '儿童随访', value: 128, unit: 'g/L', refLow: 115, refHigh: 155, method: '血细胞分析', org: '演示儿童医院 检验科' },
+        { metricKey: 'hb', date: '2026-05-20', carePhase: '年度体检', value: 130, unit: 'g/L', refLow: 115, refHigh: 155, method: '血细胞分析', org: '演示儿童医院 检验科' },
+        { metricKey: 'hb', date: '2026-08-22', carePhase: '儿童随访', value: 131, unit: 'g/L', refLow: 115, refHigh: 155, method: '血细胞分析', org: '演示儿童医院 检验科' },
+        { metricKey: 'hb', date: '2026-11-12', carePhase: '年度复查', value: 133, unit: 'g/L', refLow: 115, refHigh: 155, method: '血细胞分析', org: '演示儿童医院 检验科' },
+
+        { metricKey: 'bcc_active_count', date: '2025-11-15', carePhase: '儿童随访', value: 0, unit: '处', refLow: 0, refHigh: 0, method: '皮肤镜筛查', org: '演示儿童医院 皮肤科' },
+        { metricKey: 'bcc_active_count', date: '2026-02-18', carePhase: '儿童随访', value: 0, unit: '处', refLow: 0, refHigh: 0, method: '家长拍照对照', org: '家属自录' },
+        { metricKey: 'bcc_active_count', date: '2026-05-20', carePhase: '年度复查', value: 0, unit: '处', refLow: 0, refHigh: 0, method: '皮肤镜筛查', org: '演示儿童医院 皮肤科' },
+        { metricKey: 'bcc_active_count', date: '2026-08-22', carePhase: '儿童随访', value: 0, unit: '处', refLow: 0, refHigh: 0, method: '家长拍照对照', org: '家属自录' },
+        { metricKey: 'bcc_active_count', date: '2026-11-12', carePhase: '年度复查', value: 0, unit: '处', refLow: 0, refHigh: 0, method: '皮肤镜筛查', org: '演示儿童医院 皮肤科' },
+
+        { metricKey: 'hh_ae_ctcae', date: '2025-11-15', carePhase: '未用药', value: 0, unit: '级', refLow: 0, refHigh: 0, method: 'CTCAE v5.0', org: '演示儿童医院 皮肤科' },
+        { metricKey: 'hh_ae_ctcae', date: '2026-02-18', carePhase: '未用药', value: 0, unit: '级', refLow: 0, refHigh: 0, method: 'CTCAE v5.0', org: '演示儿童医院 皮肤科' },
+        { metricKey: 'hh_ae_ctcae', date: '2026-05-20', carePhase: '未用药', value: 0, unit: '级', refLow: 0, refHigh: 0, method: 'CTCAE v5.0', org: '演示儿童医院 皮肤科' },
+        { metricKey: 'hh_ae_ctcae', date: '2026-08-22', carePhase: '未用药', value: 0, unit: '级', refLow: 0, refHigh: 0, method: 'CTCAE v5.0', org: '演示儿童医院 皮肤科' },
+        { metricKey: 'hh_ae_ctcae', date: '2026-11-12', carePhase: '未用药', value: 0, unit: '级', refLow: 0, refHigh: 0, method: 'CTCAE v5.0', org: '演示儿童医院 皮肤科' },
+      ],
+      meds: [
+        { name: '儿童维生素 D3 滴剂', schedule: '800–1000 IU 口服 每日 1 次', since: '2025-11-15', note: '红线 1 伴随补充：防晒下维持骨骼发育所需 25(OH)D 水平' },
+      ],
+      visitPrep: [
+        { kind: 'redline', content: '向校医、口腔科及急诊科出示医疗警示卡：SUFU 高林综合征儿童终生严禁非必要 X 线/CT/放疗，外伤或牙科评估首选超声与 MRI。', sourceRef: '红线 1 · 儿童零辐射', selectedForExport: true, addedOn: '2026-11-12' },
+        { kind: 'question', content: '孩子即将进入青春期，恒牙萌出期颌面 MRI 复查频率是否继续维持每年 1 次？', sourceRef: '颌骨 OKC 监测', selectedForExport: true, addedOn: '2026-11-12' },
+      ],
+      feelings: [
+        { kind: 'radiation_worry', notedOn: '2026-11-05', topic: '儿童 MRI 随访焦虑', body: '每次进核磁共振室前都会提前跟孩子演练躺平呼吸，虽然不用镇静剂配合得很好，但父母还是会紧张结果。', author: '家长自述', private: true },
+      ],
+      reports: [
+        { reportKey: 'RPT-B-01', title: '无辐射脑部 MRI 年度监测（SUFU 队列）', kind: '脑部MRI', reportedOn: '2026-11-12', sourceState: '原件已登记', keyFinding: '大脑镰早期钙化同前，未见髓母细胞瘤或脑膜瘤占位。' },
+      ],
+      docs: [
+        { name: 'SUFU_基因检测报告_家系验证.pdf', docType: '基因检测报告', docDate: '2025-11-10', state: '已核对' },
+        { name: '2026-11-12_无辐射脑部MRI报告.pdf', docType: '影像报告', docDate: '2026-11-12', state: '已核对' },
+      ],
+      hospitals: [
+        { name: '演示儿童医学中心', dept: '神经肿瘤 / 皮肤科 / 口腔科 MDT', contact: '随访卡号 GOR-B02' },
+      ],
+      savedTrials: [
+        { nctId: 'NCT05842109', recordId: 'ctv:NCT05842109', tierLabel: '字段都对得上', matchedCount: 3, checkedCount: 3, unknownCount: 0, statusNote: '登记状态，未核实' },
+      ],
+    },
+  ]
+
+  var TRIAL_STUDIES = [
+    {
+      nctId: 'NCT04155190',
+      title: 'Phase 3 Study of Patidegib Gel 2% for Reduction of BCCs in Gorlin Syndrome',
+      rawStudyType: 'INTERVENTIONAL',
+      phase: 'Phase 3',
+      overallStatus: 'COMPLETED',
+      hasChinaSite: false,
+      healthyVolunteers: false,
+      snapshotDate: '2026-11-28',
+      url: 'https://clinicaltrials.gov/study/NCT04155190',
+      conditions: ['Basal Cell Nevus Syndrome', 'Gorlin Syndrome', 'Basal Cell Carcinoma']
+    },
+    {
+      nctId: 'NCT01556009',
+      title: 'Intermittent Vismodegib Regimens in Patients With Multiple BCCs Including Gorlin Syndrome (MIKIE)',
+      rawStudyType: 'INTERVENTIONAL',
+      phase: 'Phase 2',
+      overallStatus: 'COMPLETED',
+      hasChinaSite: true,
+      healthyVolunteers: false,
+      snapshotDate: '2026-11-28',
+      url: 'https://clinicaltrials.gov/study/NCT01556009',
+      conditions: ['Gorlin Syndrome', 'Basal Cell Carcinoma']
+    },
+    {
+      nctId: 'NCT05842109',
+      title: 'Multicenter Natural History & Genotype-Phenotype Registry of PTCH1 and SUFU NBCCS',
+      rawStudyType: 'OBSERVATIONAL',
+      phase: 'N/A',
+      overallStatus: 'RECRUITING',
+      hasChinaSite: false,
+      healthyVolunteers: false,
+      snapshotDate: '2026-11-28',
+      url: 'https://clinicaltrials.gov/study/NCT05842109',
+      conditions: ['Gorlin Syndrome', 'NBCCS', 'PTCH1', 'SUFU']
+    },
+    {
+      nctId: 'NCT06421901',
+      title: 'Phase 1 Pharmacokinetics Study of Oral Hedgehog Pathway Inhibitor in Healthy Volunteers',
+      rawStudyType: 'INTERVENTIONAL',
+      phase: 'Phase 1',
+      overallStatus: 'RECRUITING',
+      hasChinaSite: false,
+      healthyVolunteers: true,
+      acceptsHealthyVolunteersOnly: true,
+      snapshotDate: '2026-11-28',
+      url: 'https://clinicaltrials.gov/study/NCT06421901',
+      conditions: ['Healthy Volunteers']
     }
+  ]
+
+  global.DEMO_DATA = {
+    TODAY: TODAY,
+    METRIC_GROUPS: METRIC_GROUPS,
+    METRIC_DEFS: METRIC_DEFS,
+    TRIAL_STUDIES: TRIAL_STUDIES,
+    profiles: profiles,
   }
-};
+})(typeof window !== 'undefined' ? window : globalThis)

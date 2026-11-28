@@ -1,0 +1,14 @@
+{
+  "snapshotDate": "2026-11-28",
+  "recordCount": 5,
+  "dbCount": 5,
+  "sourceStatusRows": 1,
+  "files": {
+    "trials-2026.jsonl": {
+      "sha256": "38bb9a837700328f422c415a37cfcc01fcc7f27de60e243ebf1bb126a26aff6c"
+    },
+    "gorlin_trials_2026.sqlite": {
+      "sha256": "fea04a5bba45726e3adcb9d880ec130dda0af8762e1fe3ec56c6ca0371693dc6"
+    }
+  }
+}

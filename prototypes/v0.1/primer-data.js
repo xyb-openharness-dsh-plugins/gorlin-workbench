@@ -18,7 +18,7 @@
  * ------------------------------------------------------------------
  */
 window.DISEASE_PRIMER = {
-  brand: '小痣宝 GorlinPal（品牌占位名）',  // leftover-allow：任务书指定的品牌占位名，非底本残留
+  brand: '小高林宝 GorlinPal',
   name: '高林综合征',
   en: 'Gorlin syndrome（nevoid basal cell carcinoma syndrome, NBCCS / 痣样基底细胞癌综合征；OMIM #109400）',
   updated: '2026-11-25',
@@ -154,6 +154,7 @@ window.DISEASE_PRIMER = {
       id: 'landscape',
       title: '目前治疗全景概要',
       arrangement: '按受累器官与病情轻重排列',
+      ordering: { mode: 'source-order', note: '按受累器官与病情轻重排列，不排先后优劣' },
       intro:
         '下面按「受累器官 / 问题」分组，列出指南与文献里出现过的手段类别。'
         + '这是「世上大致有哪些办法」的一张地图：不含具体药名、剂量、疗程、疗效排序与手术指征，'
