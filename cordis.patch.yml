@@ -1,5 +1,5 @@
 - insert:
     - id: gorlin-workbench-main
       name: "@xyb-community/gorlin-workbench"
-config:
-  root: !!js dshHomePath('gorlin')
+      config:
+        root: !!js dshHomePath('gorlin')
